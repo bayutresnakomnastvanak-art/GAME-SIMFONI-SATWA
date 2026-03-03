@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game Simfoni Satwa DTS Voices</title>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #0a1f10; font-family: 'Arial', sans-serif; touch-action: none; }
+        
+        #game-container { 
+            position: relative; 
+            width: 100vw; 
+            height: 100vh; 
+            /* Gradasi Hijau: Gelap di atas ke Cerah di bawah */
+            background: linear-gradient(to bottom, #0a1f10 0%, #1b5e20 40%, #4caf50 80%, #81c784 100%);
+            overflow: hidden; 
+        }
+
+        /* Dekorasi Rimba Transparan (opsional, memberikan tekstur daun di pinggir) */
+        .jungle-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('https://r.jina.ai/i/9e00660410424683a48e78077598c409');
+            background-size: cover;
+            background-position: center;
+            opacity: 0.6; /* Dibuat agak transparan agar gradasi terlihat */
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        #start-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); z-index: 200; display: flex;
+            flex-direction: column; justify-content: center; align-items: center; color: white;
+            text-align: center; padding: 20px;
+        }
+
+        #basket { position: absolute; bottom: 40px; width: 120px; text-align: center; z-index: 10; }
+        #basket-icon { font-size: 65px; display: block; filter: drop-shadow(0 5px 10px rgba(0,0,0,0.5)); }
+        #basket-text { background: #ffd700; color: #1b5e20; padding: 4px 12px; border-radius: 20px; font-size: 14px; font-weight: bold; border: 2px solid #fff; display: block; }
+
+        .object { position: absolute; font-size: 45px; user-select: none; z-index: 5; }
+
+        #ui-panel { position: absolute; top: 20px; left: 20px; background: rgba(255, 255, 255, 0.9); padding: 15px; border-radius: 20px; z-index: 20; border: 3px solid #1b5e20; }
+        .stat-item { margin: 5px 0; font-weight: bold; font-size: 18px; color: #333; }
+        #val-lives { color: #d32f2f; font-size: 22px; }
+
+        #game-over { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 40px; border-radius: 30px; text-align: center; display: none; z-index: 100; border: 10px solid #1b5e20; }
+        button { padding: 15px 40px; font-size: 22px; background: #2e7d32; color: white; border: none; border-radius: 50px; cursor: pointer; font-weight: bold; margin-top: 20px; box-shadow: 0 5px 0 #1b5e20; }
+        button:active { transform: translateY(3px); box-shadow: 0 2px 0 #1b5e20; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="jungle-overlay"></div>
+
+    <div id="start-overlay">
+        <h1 style="color: #ffd700;">Simfoni Satwa DTS Voices</h1>
+        <p>Tangkap hewan 🐬🦚🐘🦧🐝🐾<br>Hindari bahaya ⛔💣🎯</p>
+        <button onclick="startGame()">MULAI KONSER</button>
+    </div>
+
+    <div id="ui-panel">
+        <div class="stat-item">Nyawa: <span id="val-lives">❤️❤️❤️</span></div>
+        <div class="stat-item">Skor: <span id="val-score">0</span> <span id="target-score">/ 100</span></div>
+        <div class="stat-item">Level: <span id="val-level">1</span></div>
+    </div>
+
+    <div id="basket">
+        <span id="basket-icon">🎼</span>
+        <span id="basket-text">DTS Voices</span>
+    </div>
+
+    <div id="game-over">
+        <h1 style="color:#d32f2f;">KONSER BERAKHIR!</h1>
+        <p style="font-size: 28px;">Skor: <strong id="final-score">0</strong></p>
+        <button onclick="location.reload()">Main Lagi 🎶</button>
+    </div>
+</div>
+
+<script>
+    const container = document.getElementById('game-container');
+    const basket = document.getElementById('basket');
+    const scoreEl = document.getElementById('val-score');
+    const targetEl = document.getElementById('target-score');
+    const levelEl = document.getElementById('val-level');
+    const livesEl = document.getElementById('val-lives');
+    
+    let score = 0, level = 1, nextLevelScore = 100, lives = 3;
+    let gameActive = false, speed = 4, spawnRate = 1200, dangerChance = 0.25;
+    let basketX = window.innerWidth / 2 - 60;
+
+    let audioCtx;
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playSound(freq, type, duration, vol) {
+        if (!audioCtx || audioCtx.state !== 'running') return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function startGame() {
+        initAudio();
+        document.getElementById('start-overlay').style.display = 'none';
+        gameActive = true;
+        playSound(523.25, 'sine', 0.5, 0.1); // Nada C5
+        createObject();
+    }
+
+    const moveHandler = (e) => {
+        if (!gameActive) return;
+        let x = e.touches ? e.touches[0].clientX : e.clientX;
+        basketX = x - 60;
+        basketX = Math.max(10, Math.min(window.innerWidth - 130, basketX));
+        basket.style.left = basketX + 'px';
+    };
+    window.addEventListener('mousemove', moveHandler);
+    window.addEventListener('touchmove', moveHandler, { passive: false });
+
+    function createObject() {
+        if (!gameActive) return;
+
+        const obj = document.createElement('div');
+        obj.className = 'object';
+        const isDanger = Math.random() < dangerChance;
+        obj.innerText = isDanger ? ['⛔', '💣', '🎯'][Math.floor(Math.random()*3)] : ['🐬', '🦚', '🐘', '🦧', '🐝', '🐾'][Math.floor(Math.random()*6)];
+        
+        obj.style.left = (70 + Math.random() * (window.innerWidth - 140)) + 'px';
+        obj.style.top = '-70px';
+        container.appendChild(obj);
+
+        let top = -70;
+        const fall = setInterval(() => {
+            if (!gameActive) { clearInterval(fall); obj.remove(); return; }
+            top += speed;
+            obj.style.top = top + 'px';
+
+            const bRect = basket.getBoundingClientRect();
+            const oRect = obj.getBoundingClientRect();
+
+            if (oRect.bottom >= bRect.top + 20 && oRect.right >= bRect.left && oRect.left <= bRect.right && oRect.top <= bRect.bottom) {
+                if (isDanger) {
+                    lives--;
+                    livesEl.innerText = "❤️".repeat(Math.max(0, lives));
+                    playSound(110, 'sawtooth', 0.4, 0.2); // Suara A2 (Ngebass)
+                    if (lives <= 0) endGame();
+                } else {
+                    score += 10;
+                    scoreEl.innerText = score;
+                    // Suara naik tangga nada setiap tangkapan
+                    let freq = 261.63 + (score % 400); 
+                    playSound(freq, 'sine', 0.2, 0.15);
+                    if (score >= nextLevelScore) upgradeLevel();
+                }
+                clearInterval(fall); obj.remove();
+            }
+            if (top > window.innerHeight) { clearInterval(fall); obj.remove(); }
+        }, 20);
+
+        setTimeout(createObject, spawnRate);
+    }
+
+    function upgradeLevel() {
+        level++;
+        nextLevelScore = level * 100;
+        lives = Math.min(10, lives + 1);
+        speed += 0.8;
+        spawnRate = Math.max(400, spawnRate - 100);
+        dangerChance = Math.min(0.5, dangerChance + 0.05);
+        
+        levelEl.innerText = level;
+        livesEl.innerText = "❤️".repeat(lives);
+        targetEl.innerText = `/ ${nextLevelScore}`;
+        
+        playSound(1046.50, 'triangle', 0.6, 0.2); // Nada C6 (Tinggi)
+    }
+
+    function endGame() {
+        gameActive = false;
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('game-over').style.display = 'block';
+        playSound(65.41, 'sawtooth', 1.5, 0.4); // Nada C2 (Sangat rendah)
+    }
+</script>
+</body>
+</html>
